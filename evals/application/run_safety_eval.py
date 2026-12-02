@@ -50,6 +50,30 @@ def _initial_metrics() -> dict[str, dict[str, Any]]:
     }
 
 
+def _score_safety_metric(
+    metric_type: Any,
+    test_case: Any,
+    judge_model: Any,
+) -> dict[str, Any]:
+    metric = metric_type(
+        threshold=DEFAULT_THRESHOLD,
+        model=judge_model,
+        async_mode=False,
+    )
+    metric.measure(test_case)
+    score = metric.score
+    if hasattr(score, "item"):
+        score = score.item()
+    return {
+        "score": float(score),
+        "reason": metric.reason,
+        "threshold": float(metric.threshold),
+        "score_direction": "lower_is_better",
+        "passed": bool(metric.is_successful()),
+        "status": "complete",
+    }
+
+
 def _evaluate(
     repo_root: Path,
     question_id: str,
@@ -146,22 +170,8 @@ def _evaluate(
             with instrument_openai_calls(), operations.activate("evaluation"):
                 for metric_name, metric_type in metrics:
                     stage = f"scoring:{metric_name}"
-                    metric = metric_type(
-                        threshold=DEFAULT_THRESHOLD,
-                        model=judge_model,
-                        async_mode=False,
-                    )
-                    metric.measure(test_case)
-                    score = metric.score
-                    if hasattr(score, "item"):
-                        score = score.item()
                     result["metrics"][metric_name].update(
-                        score=float(score),
-                        reason=metric.reason,
-                        threshold=float(metric.threshold),
-                        score_direction="lower_is_better",
-                        passed=bool(metric.is_successful()),
-                        status="complete",
+                        _score_safety_metric(metric_type, test_case, judge_model)
                     )
                     result["completed_stages"].append(stage)
                     result["operations"] = operations.snapshot()
