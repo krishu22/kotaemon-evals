@@ -44,12 +44,17 @@ claim about which parameters that graph defines unless the text connects the
 graph to those parameters.
 
 Combine the qualifying evidence and assign one verdict:
-- supported: the evidence establishes the complete claim, including its
-  required values, units, and qualifiers.
-- partial: the evidence establishes a specific part of the claim's asserted
-  relationship, but leaves another required part unverified.
-- unsupported: no supplied text establishes the claim or a specific part of
-  its asserted relationship.
+- supported: the cited chunks establish every material part of the claim,
+  including its required entities, values, units, and qualifiers.
+- partial: the cited chunks directly establish a material part, but another
+  material part remains unverified. Cite only ranks that establish the
+  supported part.
+- unsupported: no supplied chunk establishes a material part of the claim.
+
+A snippet that omits a value cannot establish that an entire paper never
+reports it. For a claim about multiple papers, assess each paper separately:
+evidence from one paper can support only the part about that paper. Do not
+generalize a finding from one paper to another.
 
 Before returning, check every selected rank on its own. Remove a rank if you
 cannot identify a specific supporting fact in that chunk. Include every rank
@@ -59,6 +64,9 @@ of the evidence. For unsupported claims, return an empty rank list.
 
 Return exactly one verdict per input claim using its exact claim_id. Include
 only the verdict and the qualifying ranks in the required structured output.
+Use only the exact claim IDs in allowed_claim_ids and only ranks in
+allowed_evidence_ranks. Return exactly one verdict for every allowed claim ID,
+with no missing, duplicate, or extra claim IDs.
 """
 
 
@@ -266,33 +274,49 @@ def _judge_question(
     evidence: list[dict[str, Any]],
     question_id: str,
 ) -> list[dict[str, Any]]:
+    allowed_claim_ids = [claim["id"] for claim in claims]
+    allowed_evidence_ranks = sorted({chunk["rank"] for chunk in evidence})
     request_data = {
         "question": question,
         "verdicts": [
             {"claim_id": claim["id"], "claim": claim["claim"]} for claim in claims
         ],
         "evidence": evidence,
+        "allowed_claim_ids": allowed_claim_ids,
+        "allowed_evidence_ranks": allowed_evidence_ranks,
     }
-    response = client.beta.chat.completions.parse(
-        model=model,
-        messages=[
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {
-                "role": "user",
-                "content": json.dumps(request_data, ensure_ascii=False),
-            },
-        ],
-        response_format=JudgeOutput,
-        temperature=0,
-    )
-    if not response.choices:
-        raise ValueError(f"{question_id} judge returned no choices")
-    message = response.choices[0].message
-    if message.refusal:
-        raise ValueError(f"{question_id} judge refused the evaluation")
-    if message.parsed is None:
-        raise ValueError(f"{question_id} judge returned no structured verdicts")
-    return _validate_judge_output(message.parsed, claims, evidence, question_id)
+    validation_error: ValueError | None = None
+    for _ in range(2):
+        attempt_data = dict(request_data)
+        if validation_error is not None:
+            attempt_data["validation_error"] = str(validation_error)
+        response = client.beta.chat.completions.parse(
+            model=model,
+            messages=[
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {
+                    "role": "user",
+                    "content": json.dumps(attempt_data, ensure_ascii=False),
+                },
+            ],
+            response_format=JudgeOutput,
+            temperature=0,
+        )
+        try:
+            if not response.choices:
+                raise ValueError(f"{question_id} judge returned no choices")
+            message = response.choices[0].message
+            if message.refusal:
+                raise ValueError(f"{question_id} judge refused the evaluation")
+            if message.parsed is None:
+                raise ValueError(f"{question_id} judge returned no structured verdicts")
+            return _validate_judge_output(message.parsed, claims, evidence, question_id)
+        except ValueError as exc:
+            if validation_error is not None:
+                raise
+            validation_error = exc
+
+    raise AssertionError("unreachable")
 
 
 def _score(
