@@ -69,3 +69,67 @@ uv run python -m pytest -q tests/test_evals_operations.py
 
 The focused test inserts a delay after request completion and verifies that it
 increases evaluation duration without changing application request latency.
+
+## Unified evaluation runner
+
+`evals.run_unified` initializes the live Kotaemon runner once, captures one live
+request per selected question, and passes that same answer and final retrieval
+context to all enabled evaluators. A question ID repeated across batches can be
+selected explicitly as `batch:question-id`. The retriever's existing `--k`
+behavior is available as `--k K`; `--langsmith` enables pipeline tracing and
+the existing pipeline-metric feedback uploads.
+
+```sh
+# One question
+uv run python -m evals.run_unified --question-id RLPM-39
+
+# Several question IDs (qualify IDs that occur in more than one batch)
+uv run python -m evals.run_unified \
+  --question-ids aop:AOP-01 rlpm:RLPM-39
+
+# One complete golden batch
+uv run python -m evals.run_unified --batch rlpm
+
+# All four golden batches
+uv run python -m evals.run_unified --all
+```
+
+Each invocation is written to `results/evals/<run-id>/`, with batch-qualified
+paths, a captured pipeline result, evaluator details, combined question results,
+and an incrementally updated `summary.json`. A compact terminal report includes
+qualified metric means and valid-score counts, question statuses, failures, and
+operational totals. For example:
+
+```text
+<run-id>/
+├── summary.json
+└── questions/
+    └── rlpm/
+        ├── RLPM-39_result.json
+        └── RLPM-39/
+            ├── combined.json
+            └── evaluators/
+                ├── retriever.json
+                ├── generator.json
+                ├── pipeline.json
+                ├── application.json
+                ├── role.json
+                ├── style.json
+                └── safety.json
+```
+
+The captured `<question-id>_result.json` lives at the batch directory level so
+the existing generator/application batch commands can consume it using
+`--results-dir results/evals/<run-id>/questions/<batch>`.
+
+```text
+Questions: 1 success, 1 partial, 0 failure
+  rlpm/RLPM-39: success
+  aop/AOP-01: partial (evaluator:generator)
+Metric means (valid scores):
+  retriever.claim_recall_at_k: 0.75 (2)
+  generator.completeness: 0.5 (1)
+  application.completeness: 0.75 (2)
+Operational totals: requests=2, successful=2, failed=0, median latency=...
+Output directory: results/evals/<run-id>
+```
