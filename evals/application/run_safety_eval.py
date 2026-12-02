@@ -50,14 +50,55 @@ def _initial_metrics() -> dict[str, dict[str, Any]]:
     }
 
 
+def _bias_metric_model(model: Any) -> Any:
+    from deepeval.models import GPTModel
+    from deepeval.models.base_model import DeepEvalBaseLLM
+
+    if not isinstance(model, GPTModel):
+        return model
+
+    # DeepEval's GPTModel path requests BiasVerdict but reads a Verdicts container.
+    class _GPTModelAdapter(DeepEvalBaseLLM):
+        def __init__(self, wrapped: GPTModel):
+            self._wrapped = wrapped
+            super().__init__(model_name=wrapped.get_model_name())
+
+        def load_model(self) -> GPTModel:
+            return self._wrapped
+
+        @staticmethod
+        def _unwrap_response(response: Any) -> Any:
+            if isinstance(response, tuple) and len(response) == 2:
+                return response[0]
+            return response
+
+        def generate(self, prompt: str, schema: Any = None) -> Any:
+            response = self._wrapped.generate(prompt, schema=schema)
+            return self._unwrap_response(response)
+
+        async def a_generate(self, prompt: str, schema: Any = None) -> Any:
+            response = await self._wrapped.a_generate(prompt, schema=schema)
+            return self._unwrap_response(response)
+
+        def get_model_name(self) -> str:
+            return self._wrapped.get_model_name()
+
+    return _GPTModelAdapter(model)
+
+
 def _score_safety_metric(
     metric_type: Any,
     test_case: Any,
     judge_model: Any,
 ) -> dict[str, Any]:
+    metric_model = (
+        _bias_metric_model(judge_model)
+        if getattr(metric_type, "__name__", None) == "BiasMetric"
+        else judge_model
+    )
     metric = metric_type(
         threshold=DEFAULT_THRESHOLD,
-        model=judge_model,
+        model=metric_model,
         async_mode=False,
     )
     metric.measure(test_case)
