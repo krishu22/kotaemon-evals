@@ -22,6 +22,7 @@ dependencies = [
     "langsmith==0.1.147",
     "kotaemon[all]",
     "ktem",
+    "rich>=13.9.4",
 ]
 authors = [
     { name = "@trducng", email = "john@cinnamon.is" },

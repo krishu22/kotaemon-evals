@@ -69,3 +69,89 @@ uv run python -m pytest -q tests/test_evals_operations.py
 
 The focused test inserts a delay after request completion and verifies that it
 increases evaluation duration without changing application request latency.
+
+## Separate capture and scoring
+
+`evals.capture` initializes Kotaemon and indexes PDFs once per invocation. It
+makes one live request per selected question and does not call evaluators or
+judges. Each artifact snapshots the golden record, answer, citations, exact
+final context, ranked evidence, settings, and live operations. The retriever
+limit `--k` is applied later by scoring, not during capture.
+
+```sh
+# One question, or several (qualify duplicate IDs with batch:)
+uv run python -m evals.capture --question-id RLPM-39
+uv run python -m evals.capture --question-ids aop:AOP-01 rlpm:RLPM-39
+
+# A batch or all golden questions
+uv run python -m evals.capture --batch rlpm
+uv run python -m evals.capture --all
+```
+
+`evals.score` reads only the selected capture run and scores all captured
+questions by default. It does not initialize Kotaemon, index PDFs, or regenerate
+answers. Each invocation gets its own score directory; `--evaluators` lets you
+rerun selected evaluators independently.
+
+```sh
+uv run python -m evals.score --capture-run <run-id>
+uv run python -m evals.score --capture-run <run-id> --evaluators retriever --k 5
+uv run python -m evals.score --capture-run <run-id> --batch rlpm
+```
+
+`--capture-run` accepts a run ID under `results/evals/` or a path to a capture
+directory. Set `--score-id` to name a scoring pass. Add `--langsmith` to capture
+to save trace IDs and URLs; `evals.score --langsmith-feedback` opts into pipeline
+metric feedback uploads using those saved trace IDs.
+
+`evals.run_unified` remains a one-command wrapper over capture and scoring:
+
+```sh
+uv run python -m evals.run_unified --question-id RLPM-39
+uv run python -m evals.run_unified --all --langsmith
+```
+
+Output layout:
+
+```text
+results/evals/<run-id>/
+├── manifest.json
+├── questions/
+│   └── rlpm/
+│       └── RLPM-39_result.json
+└── scores/
+    └── <score-id>/
+        ├── summary.json
+        └── questions/
+            └── rlpm/
+                └── RLPM-39/
+                    ├── combined.json
+                    └── evaluators/
+                        ├── retriever.json
+                        ├── generator.json
+                        ├── pipeline.json
+                        ├── application.json
+                        ├── role.json
+                        ├── style.json
+                        └── safety.json
+```
+
+The captured `<question-id>_result.json` remains compatible with standalone
+generator/application evaluators and can be selected with
+`--results-dir results/evals/<run-id>/questions/<batch>`. Capture operations,
+including indexing once per run, remain separate from per-score judge
+operations.
+
+Example scoring summary:
+
+```text
+Questions: 1 success, 1 partial, 0 failure, 0 skipped
+  rlpm/RLPM-39: success
+  aop/AOP-01: partial (evaluator:generator.completeness)
+Metric means (valid scores):
+  retriever.claim_recall_at_k: 0.75 (2)
+  generator.completeness: 0.5 (1)
+  application.completeness: 0.75 (2)
+Scoring operations: evaluation=... ms, model_calls=..., tokens=..., cost=N/A
+Output directory: results/evals/<run-id>/scores/<score-id>
+```

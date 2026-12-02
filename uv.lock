@@ -3585,6 +3585,7 @@ dependencies = [
     { name = "kotaemon", extra = ["all"] },
     { name = "ktem" },
     { name = "langsmith" },
+    { name = "rich" },
 ]
 
 [package.dev-dependencies]
@@ -3607,6 +3608,7 @@ requires-dist = [
     { name = "kotaemon", extras = ["all"], editable = "libs/kotaemon" },
     { name = "ktem", editable = "libs/ktem" },
     { name = "langsmith", specifier = "==0.1.147" },
+    { name = "rich", specifier = ">=13.9.4" },
 ]
 
 [package.metadata.requires-dev]
