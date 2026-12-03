@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
 import sys
 import tempfile
@@ -25,6 +26,7 @@ from scripts.run_rag_eval import _load_dataset_records
 
 DEFAULT_MODEL = "gpt-4o-mini"
 PILOT_QUESTION_IDS = ("RLPM-39", "RLPM-24")
+logger = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = """\
 Judge each retrieval claim using only the supplied rank-labeled text chunks.
@@ -82,6 +84,10 @@ class JudgeOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     verdicts: list[ClaimVerdict]
+
+
+class _DuplicateClaimVerdictsError(ValueError):
+    pass
 
 
 def _read_json(path: Path, label: str) -> Any:
@@ -228,7 +234,9 @@ def _validate_judge_output(
     expected_ids = [claim["id"] for claim in claims]
     received_ids = [verdict.claim_id for verdict in parsed.verdicts]
     if len(received_ids) != len(set(received_ids)):
-        raise ValueError(f"{question_id} judge returned duplicate claim verdicts")
+        raise _DuplicateClaimVerdictsError(
+            f"{question_id} judge returned duplicate claim verdicts"
+        )
     if set(received_ids) != set(expected_ids) or len(received_ids) != len(expected_ids):
         missing = [
             claim_id for claim_id in expected_ids if claim_id not in received_ids
@@ -311,12 +319,79 @@ def _judge_question(
             if message.parsed is None:
                 raise ValueError(f"{question_id} judge returned no structured verdicts")
             return _validate_judge_output(message.parsed, claims, evidence, question_id)
+        except _DuplicateClaimVerdictsError:
+            if validation_error is None:
+                validation_error = _DuplicateClaimVerdictsError(
+                    f"{question_id} judge returned duplicate claim verdicts"
+                )
+                continue
+            logger.warning(
+                "%s batch judge returned duplicate claim verdicts after repair; "
+                "falling back to one claim per judge request",
+                question_id,
+            )
+            return [
+                _judge_single_claim(
+                    client, model, question, claim, evidence, question_id
+                )
+                for claim in claims
+            ]
         except ValueError as exc:
             if validation_error is not None:
                 raise
             validation_error = exc
 
     raise AssertionError("unreachable")
+
+
+def _judge_single_claim(
+    client: OpenAI,
+    model: str,
+    question: str,
+    claim: dict[str, str],
+    evidence: list[dict[str, Any]],
+    question_id: str,
+) -> dict[str, Any]:
+    request_data = {
+        "question": question,
+        "verdicts": [{"claim_id": claim["id"], "claim": claim["claim"]}],
+        "evidence": evidence,
+        "allowed_claim_ids": [claim["id"]],
+        "allowed_evidence_ranks": sorted({chunk["rank"] for chunk in evidence}),
+    }
+    try:
+        response = client.beta.chat.completions.parse(
+            model=model,
+            messages=[
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {
+                    "role": "user",
+                    "content": json.dumps(request_data, ensure_ascii=False),
+                },
+            ],
+            response_format=JudgeOutput,
+            temperature=0,
+        )
+        if not response.choices:
+            raise ValueError(f"{question_id} judge returned no choices")
+        message = response.choices[0].message
+        if message.refusal:
+            raise ValueError(f"{question_id} judge refused the evaluation")
+        if message.parsed is None:
+            raise ValueError(f"{question_id} judge returned no structured verdicts")
+        validated = _validate_judge_output(
+            message.parsed, [claim], evidence, question_id
+        )
+        if len(validated) != 1:
+            raise ValueError(
+                f"{question_id} per-claim judge response did not contain exactly "
+                "one verdict"
+            )
+        return validated[0]
+    except ValueError as exc:
+        raise ValueError(
+            f"{question_id} per-claim judge failed for {claim['id']}: {exc}"
+        ) from exc
 
 
 def _score(
