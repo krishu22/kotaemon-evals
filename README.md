@@ -23,7 +23,28 @@ for options and examples.
 
 ## Evaluation architecture
 
-![Kotaemon evaluation workflow from document retrieval and answer capture through scoring and reporting](evals/kotaemon-architecture.png)
+```mermaid
+flowchart TD
+    PDFs["Source PDFs"] --> Index["Index documents"]
+    Gold["Golden dataset"] -->|Question only| Retrieve["Retrieve and rerank evidence"]
+    Index --> Retrieve
+    Retrieve --> Generate["Generate answer and citations"]
+    Generate --> Capture["Save answer, ranked evidence, and request telemetry"]
+
+    Capture --> Score["Score saved capture"]
+    Gold -->|References where needed| Score
+
+    Score --> R["Retriever evaluation"]
+    Score --> G["Generator evaluation"]
+    Score --> P["Pipeline evaluation"]
+    Score --> A["Application evaluation"]
+
+    R --> Report["Per-question results and paired batch comparisons"]
+    G --> Report
+    P --> Report
+    A --> Report
+    Capture -->|Latency, TTFT, and token usage| Report
+```
 
 ## Quick start
 
