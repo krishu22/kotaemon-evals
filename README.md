@@ -23,7 +23,7 @@ for options and examples.
 
 ## Evaluation architecture
 
-![Kotaemon evaluation workflow from document retrieval and answer capture through scoring and reporting](docs/kotaemon-architecture.png)
+![Kotaemon evaluation workflow from document retrieval and answer capture through scoring and reporting](evals/kotaemon-architecture.png)
 
 ## Quick start
 
