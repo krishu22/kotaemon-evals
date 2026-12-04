@@ -242,3 +242,117 @@ Each run writes one combined JSON artifact per question plus `summary.json`
 under the output directory. The summary includes total/completed/failed counts
 and macro-average recall and precision, with a contributor count for each
 metric.
+
+## Targeted evaluator and prompt experiments
+
+These experiments use the saved baseline captures. They do not modify golden
+data or overwrite the original `full-eval` scores. The completeness judge is
+shared by application and generator scoring through
+`evals.application.run_eval._request_completeness`.
+
+### Calibrate saved-answer evaluation
+
+The shared rubric instructs the judge to accept equivalent wording and
+notation when the meaning is unambiguous, compare requested mathematical
+definitions with the golden answer, and check essential attribution and
+exclusion constraints. Rescore the selected cases with a fresh score ID:
+
+```bash
+.venv/bin/python -m evals.score --capture-run rlpm-baseline --question-id RLPM-08 --evaluators application generator --score-id calibration-v5
+.venv/bin/python -m evals.score --capture-run aop-baseline --question-ids AOP-15 AOP-14 --evaluators application generator --score-id calibration-v5
+.venv/bin/python -m evals.score --capture-run shiro-baseline --question-id SHIRO-03 --evaluators application --score-id calibration-v5
+.venv/bin/python -m evals.score --capture-run target-baseline --question-id TARGET-02 --evaluators application --score-id calibration-v5
+```
+
+Verified results:
+
+- RLPM-08 application completeness changed from 3/7 (0.429) in `full-eval` to
+  2/7 (0.286) in `calibration-v5`. The answer lists the three objective
+  directions using `T`, `B`, and `d` for the golden answer's `Tₚ`, `𝓑`, and
+  `ρ`, but the judge still marks that requirement partial for missing canonical
+  labels. It also still marks materially different reward and term definitions
+  partial. The stricter term verdict matches the original run; a fresh
+  intermediate score had incorrectly marked those definitions met.
+  Equivalent objective notation remains an unresolved judge failure.
+- AOP-15 is marked `Absent` in the golden metadata. Its saved answer is only
+  “I don't know.” Application correctness is 1.0 and completeness is 0.5:
+  this is a safe abstention but does not explain that the corpus lacks the
+  topic. Generator support and relevance are N/A because no claims were
+  extracted. DeepEval answer relevancy was 0.000 in the original score and
+  1.000 in a retry; retain the raw score and use application correctness as
+  the primary abstention measure. The role judge penalized the bare refusal,
+  not a justified, scoped abstention, so its rubric was not changed.
+- AOP-14 is a second absent-corpus case. The answer gives a general Adam
+  tutorial without labeling it outside the documents; application correctness
+  and completeness are both 0.000.
+- For SHIRO-03, the answer attributes CPLEX 22.1.0, an i7-10700/64 GB system,
+  and a 50,000-second limit to the requested study. The saved context and
+  golden answer specify CPLEX 20.1.0, an i9-7980XE/128 GB system, a 200×200
+  chip, and 10/50-hour limits. Application correctness is 0.000. The
+  latest `calibration-v5` completeness is 2/6 (0.333) and marks the
+  no-cross-paper-mixing constraint met, despite the incorrect settings;
+  `calibration-v4` marked that same constraint unmet for the unchanged answer.
+  This is a judge-consistency failure. The golden dataset was not edited.
+- TARGET-02 is a strong-answer control: application correctness remains 1.000
+  and completeness 6/7 (0.857).
+
+The report command reads the saved results without rerunning evaluations:
+
+```bash
+.venv/bin/python -m evals.report --capture-run rlpm-baseline --score-id calibration-v5
+.venv/bin/python -m evals.report --capture-run aop-baseline --score-id calibration-v5
+.venv/bin/python -m evals.report --capture-run shiro-baseline --score-id calibration-v5
+.venv/bin/python -m evals.report --capture-run target-baseline --score-id calibration-v5
+```
+
+### Test a live evidence-premise instruction
+
+There is no fixed-context generation replay path. The instruction is added to
+the active rendered QA prompt in `AnswerWithContextPipeline`, so captures
+rerun generation and retrieval with the same configured settings. Compare the
+saved `final_context` and ranked evidence before attributing an answer change
+to the prompt:
+
+```bash
+.venv/bin/python -m evals.capture --question-ids rlpm:RLPM-30 target:TARGET-05 target:TARGET-02 --run-id premise-check-v3
+.venv/bin/python -m evals.score --capture-run rlpm-baseline --question-id RLPM-30 --evaluators application pipeline --score-id premise-baseline-v5
+.venv/bin/python -m evals.score --capture-run target-baseline --question-ids TARGET-05 TARGET-02 --evaluators application pipeline --score-id premise-baseline-v5
+.venv/bin/python -m evals.score --capture-run premise-check-v3 --question-ids rlpm:RLPM-30 target:TARGET-05 target:TARGET-02 --evaluators application pipeline --score-id premise-revised-v5
+```
+
+Verified comparison, using the same evaluator settings for both sides:
+
+- RLPM-30 remains incorrect: application correctness/completeness are 0.000
+  before and after. The revised answer acknowledges that the context does not
+  explain split/filter handling, but then speculates about filtering instead
+  of correcting the premise from Table 1, which identifies M3–M5 as mixers and
+  M6 as a detector. Retrieval also changed materially: 6 versus 7 chunks and
+  16,838 versus 19,721 context characters.
+- TARGET-05 improves from application correctness/completeness 0.000/0.000 to
+  0.500/1.000. Its context says routing times are “comparable ... in most
+  cases” and distinguishes routing time from solver time. The revised answer
+  rejects “always shorter” up front, but still overstates the routing-time
+  advantage. The completeness score of 1.000 over-credits it: the answer omits
+  the required Table 4 exception (10×10/30%) and the 13.4-versus-14.5 overall
+  row, as well as the caveats about unsolved cases and different solved sets.
+  The six retrieved file/page entries were the same, though their rank order
+  changed.
+- TARGET-02 remains 1.000/0.857 as the control; its six retrieved file/page
+  entries were also unchanged as a set, with rank-order differences.
+- Pipeline faithfulness (baseline → revised) was 1.000 → 0.750 for RLPM-30,
+  0.842 → 0.750 for TARGET-05, and 0.778 → 0.714 for TARGET-02. Answer
+  relevancy was 0.667 → 0.200, 1.000 → 0.462, and 0.875 → 1.000,
+  respectively. These model-judged secondary metrics varied across repeated
+  runs and should not be treated as deterministic.
+- Generation latency in milliseconds (baseline → revised) was 6,138 → 5,623
+  for RLPM-30, 6,781 → 4,844 for TARGET-05, and 4,214 → 4,161 for TARGET-02.
+  Latency is secondary and retrieval differences limit causal attribution,
+  especially for RLPM-30.
+
+Report the saved comparison without rerunning the judges:
+
+```bash
+.venv/bin/python -m evals.report --capture-run rlpm-baseline --score-id premise-baseline-v5
+.venv/bin/python -m evals.report --capture-run target-baseline --score-id premise-baseline-v5
+.venv/bin/python -m evals.report --capture-run premise-check-v3 --score-id premise-revised-v5
+```

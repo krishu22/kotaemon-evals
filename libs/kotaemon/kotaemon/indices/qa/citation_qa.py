@@ -34,6 +34,23 @@ except ImportError:
 
 MAX_IMAGES = 10
 CITATION_TIMEOUT = 5.0
+EVIDENCE_CHECK_INSTRUCTION = (
+    "Answer from the supplied context, not from assumptions in the question. "
+    "First identify the requested paper or source, claim, and quantity; check "
+    "each premise against explicit evidence, including complete lists and "
+    "tables. Do not transfer facts from a similar paper or treat a related "
+    "operation, metric, or unit as interchangeable. If evidence contradicts "
+    "a premise, correct it before answering. Distinguish quantities that "
+    "sound related (for example, task execution time and physical routing "
+    "time), and preserve their labels and units. For compound questions, "
+    "answer each part only to the extent the context supports it. If a "
+    "requested detail or comparison is absent, state that limitation and do "
+    "not estimate it, infer it from adjacent claims, or continue with "
+    "speculation. Say the supplied context is insufficient; claim that the "
+    "entire corpus lacks information only when the context establishes that "
+    "scope. When the evidence gap resolves the question, stop after explaining "
+    "the gap. Otherwise, give the supported answer directly and concisely."
+)
 CONTEXT_RELEVANT_WARNING_SCORE = config(
     "CONTEXT_RELEVANT_WARNING_SCORE", 0.3, cast=float
 )
@@ -138,6 +155,7 @@ class AnswerWithContextPipeline(BaseComponent):
             question=question,
             lang=self.lang,
         )
+        prompt = f"{EVIDENCE_CHECK_INSTRUCTION}\n\n{prompt}"
 
         return prompt, evidence
 
@@ -202,7 +220,7 @@ class AnswerWithContextPipeline(BaseComponent):
         if evidence:
             prompt, evidence = self.get_prompt(question, evidence, evidence_mode)
         else:
-            prompt = question
+            prompt = f"{EVIDENCE_CHECK_INSTRUCTION}\n\n{question}"
 
         # retrieve the citation
         citation = None
