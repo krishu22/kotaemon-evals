@@ -18,8 +18,12 @@ uv run python -m evals.compare
 
 By default, it compares `<batch>-baseline` with `<batch>-revised-v1` using
 `full-eval`. Saved score retries can fill failed metrics, and successful
-capture retries can replace failed captures. See [EVALS.md](EVALS.md) for
-options and examples.
+capture retries can replace failed captures. See [evaluation operations](evals/OPERATIONS.md)
+for options and examples.
+
+## Evaluation architecture
+
+![Kotaemon evaluation workflow from document retrieval and answer capture through scoring and reporting](docs/kotaemon-architecture.png)
 
 ## Quick start
 
@@ -59,7 +63,8 @@ The scorer prints per-question tables by evaluator and aggregate metrics with va
 - `results/evals/<run-id>/` contains the capture manifest and saved question artifacts.
 - `results/evals/<run-id>/scores/<score-id>/` contains per-evaluator results, combined question results, and a scoring summary.
 
-See [EVALS.md](EVALS.md) and [evaluation operations](evals/OPERATIONS.md) for additional details.
+See [evaluation operations](evals/OPERATIONS.md) and [the 80-question case study](REPORT.md)
+for the documented workflows and published study results.
 
 ## Upstream and license
 
