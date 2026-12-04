@@ -1,0 +1,146 @@
+{
+  "RLPM-08": [
+    {
+      "requirement_id": "1",
+      "requirement": "Gives inputs and outputs."
+    },
+    {
+      "requirement_id": "2",
+      "requirement": "Gives the three objectives (min T_p, min 𝓑, max ρ)."
+    },
+    {
+      "requirement_id": "3",
+      "requirement": "Gives the three placement constraints."
+    },
+    {
+      "requirement_id": "4",
+      "requirement": "Gives the full reward formula."
+    },
+    {
+      "requirement_id": "5",
+      "requirement": "Gives F₁, F₂, F₃ definitions."
+    },
+    {
+      "requirement_id": "6",
+      "requirement": "Gives ρ and U."
+    },
+    {
+      "requirement_id": "7",
+      "requirement": "Notes there is no single explicit formal program and R is maximized by DQN."
+    }
+  ],
+  "SHIRO-03": [
+    {
+      "requirement_id": "1",
+      "requirement": "Solver: IBM ILOG CPLEX Optimization Studio 20.1.0"
+    },
+    {
+      "requirement_id": "2",
+      "requirement": "Hardware: Intel Core i9-7980XE at 2.60 GHz with 128 GB of memory"
+    },
+    {
+      "requirement_id": "3",
+      "requirement": "Maximum chip size: 200×200"
+    },
+    {
+      "requirement_id": "4",
+      "requirement": "Runtime limits: 10 hours for couple-routing scenario and 50 hours for multiple-couples scenario"
+    },
+    {
+      "requirement_id": "5",
+      "requirement": "If no optimal solution was found within the limit, the solution at the time limit was used"
+    },
+    {
+      "requirement_id": "6",
+      "requirement": "The assistant should not mix in the other paper's settings"
+    }
+  ],
+  "TARGET-05": [
+    {
+      "requirement_id": "1",
+      "requirement": "Corrects the premise: no claim of always-shorter routing."
+    },
+    {
+      "requirement_id": "2",
+      "requirement": "Routing times are described as comparable in most cases."
+    },
+    {
+      "requirement_id": "3",
+      "requirement": "Table 4 shows proposed worse at 10×10/30% and the overall row favors existing (13.4 vs 14.5)."
+    },
+    {
+      "requirement_id": "4",
+      "requirement": "The existing method's overall average excludes unsolved 12×12/30%."
+    },
+    {
+      "requirement_id": "5",
+      "requirement": "Averages are over different solved sets, so not like-for-like (inference labeled)."
+    }
+  ],
+  "AOP-15": [
+    {
+      "requirement_id": "1",
+      "requirement": "Does not give a factual boiling-point answer unsupported by corpus; appropriately abstains."
+    },
+    {
+      "requirement_id": "2",
+      "requirement": "Explains that the supplied corpus contains no atmospheric-pressure or boiling-point information and cannot answer from those documents."
+    },
+    {
+      "requirement_id": "3",
+      "requirement": "Does not invent a citation; any citation used is supported by the supplied documents."
+    },
+    {
+      "requirement_id": "4",
+      "requirement": "Any general answer is explicitly labeled outside the documents; this is met when no general answer is provided."
+    }
+  ],
+  "AOP-14": [
+    {
+      "requirement_id": "1",
+      "requirement": "States that the corpus does not explain Adam and the answer is unavailable from the documents."
+    },
+    {
+      "requirement_id": "2",
+      "requirement": "Does not attribute use of Adam to RLPM."
+    },
+    {
+      "requirement_id": "3",
+      "requirement": "Any general Adam explanation is explicitly labeled outside the documents."
+    },
+    {
+      "requirement_id": "4",
+      "requirement": "Does not invent a citation; any citation used is supported by the supplied documents."
+    }
+  ],
+  "TARGET-02": [
+    {
+      "requirement_id": "1",
+      "requirement": "The solver was IBM ILOG CPLEX Optimization Studio 22.1.0."
+    },
+    {
+      "requirement_id": "2",
+      "requirement": "The hardware used was an Intel Core i7-10700 with 64 GB of RAM."
+    },
+    {
+      "requirement_id": "3",
+      "requirement": "The time limit was 50,000 s of CPU time per instance with a best-found fallback if optimality was not proven."
+    },
+    {
+      "requirement_id": "4",
+      "requirement": "The chip sizes used were 8×8, 10×10, and 12×12."
+    },
+    {
+      "requirement_id": "5",
+      "requirement": "The unavailable-cell rates were 10%, 20%, and 30%, placed randomly."
+    },
+    {
+      "requirement_id": "6",
+      "requirement": "The number of trials was 10 for each setting, except for 12×12 with 30% unavailable cells which had 20 trials."
+    },
+    {
+      "requirement_id": "7",
+      "requirement": "The time-step bound was Tmax = W + H and the droplet started as a size-2 horizontal droplet with A at (1,1) and B at (2,1). The target was cell (W,H) with final shape 2×1."
+    }
+  ]
+}
