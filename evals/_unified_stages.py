@@ -841,6 +841,7 @@ def _score_capture_question(
     model: str,
     api_keys: tuple[str, ...],
     langsmith_client: Any = None,
+    fixed_requirements_by_question: dict[str, list[dict[str, str]]] | None = None,
 ) -> dict[str, Any]:
     result = _initial_scoring_result(
         capture_question, capture_data, score_dir, selected_evaluators
@@ -877,6 +878,12 @@ def _score_capture_question(
             }
         _write_scoring_details(result)
         return result
+
+    record = dict(record)
+    if fixed_requirements_by_question is not None:
+        record["fixed_completeness_requirements"] = fixed_requirements_by_question[
+            capture_question["question_id"]
+        ]
 
     item = {
         "batch": capture_question["batch"],
@@ -1160,6 +1167,23 @@ def _run_score(args: argparse.Namespace) -> tuple[int, Path]:
         print("--k must be a positive integer", file=sys.stderr)
         return 1, Path()
 
+    fixed_requirements_by_question: dict[str, list[dict[str, str]]] | None = None
+    if args.requirements_file is not None:
+        if not {"application", "generator"}.intersection(selected_evaluators):
+            print(
+                "--requirements-file requires application or generator scoring.",
+                file=sys.stderr,
+            )
+            return 1, Path()
+        try:
+            fixed_requirements_by_question = _read_fixed_requirements(
+                args.requirements_file,
+                {question["question_id"] for question in selected},
+            )
+        except ValueError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1, Path()
+
     score_id = args.score_id or _now_id()
     try:
         _validate_id(score_id, "--score-id")
@@ -1178,6 +1202,11 @@ def _run_score(args: argparse.Namespace) -> tuple[int, Path]:
         "k": args.k,
         "retriever_model": args.model,
         "langsmith_feedback": args.langsmith_feedback,
+        "requirements_file": (
+            str(args.requirements_file.resolve())
+            if args.requirements_file is not None
+            else None
+        ),
     }
     selection = {
         "mode": (
@@ -1293,6 +1322,7 @@ def _run_score(args: argparse.Namespace) -> tuple[int, Path]:
                 args.model,
                 (api_key, langsmith_api_key),
                 client,
+                fixed_requirements_by_question,
             )
             results[index - 1] = result
             operational_rows[index - 1] = {
@@ -1351,8 +1381,76 @@ def _score_parser() -> argparse.ArgumentParser:
     parser.add_argument("--k", type=int)
     parser.add_argument("--model", default=core.judge_evidence.DEFAULT_MODEL)
     parser.add_argument("--score-id")
+    parser.add_argument(
+        "--requirements-file",
+        type=Path,
+        help=(
+            "JSON mapping question IDs to fixed completeness requirements "
+            "(each with requirement_id and requirement)."
+        ),
+    )
     parser.add_argument("--langsmith-feedback", action="store_true")
     return parser
+
+
+def _read_fixed_requirements(
+    path: Path, selected_question_ids: set[str]
+) -> dict[str, list[dict[str, str]]]:
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise ValueError(f"Cannot read requirements file {path}: {exc}") from exc
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Requirements file is not valid JSON ({path}): {exc}") from exc
+    if not isinstance(payload, dict):
+        raise ValueError("Requirements file must be a JSON object keyed by question ID")
+
+    fixed: dict[str, list[dict[str, str]]] = {}
+    for question_id in selected_question_ids:
+        entries = payload.get(question_id)
+        if not isinstance(entries, list) or not entries:
+            raise ValueError(
+                f"Requirements file has no non-empty list for {question_id}"
+            )
+        seen_ids: set[str] = set()
+        seen_text: set[str] = set()
+        normalized_entries: list[dict[str, str]] = []
+        for index, entry in enumerate(entries, start=1):
+            if not isinstance(entry, dict):
+                raise ValueError(
+                    f"Requirement {index} for {question_id} must be an object"
+                )
+            requirement_id = entry.get("requirement_id")
+            requirement = entry.get("requirement")
+            if not isinstance(requirement_id, str) or not requirement_id.strip():
+                raise ValueError(
+                    f"Requirement {index} for {question_id} needs a non-empty "
+                    "requirement_id"
+                )
+            if not isinstance(requirement, str) or not requirement.strip():
+                raise ValueError(
+                    f"Requirement {index} for {question_id} needs non-empty text"
+                )
+            normalized_id = requirement_id.strip()
+            normalized_text = " ".join(requirement.casefold().split()).strip(" .")
+            if normalized_id in seen_ids:
+                raise ValueError(
+                    f"Duplicate requirement ID {normalized_id!r} for {question_id}"
+                )
+            if normalized_text in seen_text:
+                raise ValueError(
+                    f"Duplicate requirement text for {question_id}: {requirement!r}"
+                )
+            seen_ids.add(normalized_id)
+            seen_text.add(normalized_text)
+            normalized_entries.append(
+                {
+                    "requirement_id": normalized_id,
+                    "requirement": requirement.strip(),
+                }
+            )
+        fixed[question_id] = normalized_entries
+    return fixed
 
 
 def score_main(argv: list[str] | None = None) -> int:
