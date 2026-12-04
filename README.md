@@ -6,8 +6,20 @@ An evaluation suite for [Kotaemon](https://github.com/Cinnamon/kotaemon), a retr
 
 1. **Capture.** Run Kotaemon once per question and save the generated answer, citations, final retrieval context, ranked evidence, and request telemetry. The PDF index is built once per capture invocation.
 2. **Score.** Run all evaluators or a selected subset on the saved capture. New scoring passes reuse the same answer and evidence, so you can compare judge changes without re-running Kotaemon.
+3. **Compare.** Read saved baseline and revised runs to print paired means for evaluator metrics and available live timings and model usage. Each metric uses only questions with numeric values on both sides.
 
 The unified runner, `evals.run_unified`, runs both stages in one command. Individual evaluator entry points are also available.
+
+Run the comparison CLI from the repository root:
+
+```bash
+uv run python -m evals.compare
+```
+
+By default, it compares `<batch>-baseline` with `<batch>-revised-v1` using
+`full-eval`. Saved score retries can fill failed metrics, and successful
+capture retries can replace failed captures. See [EVALS.md](EVALS.md) for
+options and examples.
 
 ## Quick start
 
