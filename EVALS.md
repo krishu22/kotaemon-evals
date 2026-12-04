@@ -356,3 +356,39 @@ Report the saved comparison without rerunning the judges:
 .venv/bin/python -m evals.report --capture-run target-baseline --score-id premise-baseline-v5
 .venv/bin/python -m evals.report --capture-run premise-check-v3 --score-id premise-revised-v5
 ```
+
+## Comparing saved baseline and revised runs
+
+`evals.compare` prints one paired-mean Rich table per batch, matching questions
+by batch and question ID. Each metric's before and after means use only
+questions with numeric values on both sides; real zero values are retained.
+The Δ column is after mean minus before mean. All evaluator metrics and
+available per-question live timings and model usage are included. The command
+only reads saved artifacts; it does not run Kotaemon or call evaluators.
+
+By default, the CLI compares `<batch>-baseline` to `<batch>-revised-v1` using
+the `full-eval` score. `--before-fill-from` and `--after-fill-from` accept
+`BATCH=SCORE_ID` values and reuse the report loader's behavior of filling only
+metrics recorded as failed. `--before-capture-retry` and
+`--after-capture-retry` accept `BATCH=RUN_ID` values; successful retry captures
+replace a primary capture only when that capture failed. For example, compare
+the saved runs with the targeted retry artifacts:
+
+```bash
+.venv/bin/python -m evals.compare \
+  --score-id full-eval \
+  --before-fill-from aop=retriever-retry-07 \
+  --before-fill-from rlpm=safety-retry-28 \
+  --before-fill-from shiro=safety-retry-09 \
+  --after-fill-from rlpm=retriever-retry-26-v3 \
+  --after-fill-from rlpm=pipeline-retry-39 \
+  --after-fill-from rlpm=safety-retry-33 \
+  --after-fill-from shiro=safety-retry-06 \
+  --after-capture-retry aop=aop-revised-v1-capture-retry \
+  --after-capture-retry rlpm=rlpm-revised-v1-capture-retry
+```
+
+In the saved artifacts, these capture retries restore revised AOP-15 and
+RLPM-13/RLPM-29. RLPM-26's revised retriever metric remains missing because
+its scoring retries failed validation; it is therefore excluded from both
+retriever means, not counted as zero.
